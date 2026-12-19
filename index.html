@@ -1293,10 +1293,14 @@
             contactInfo,
             note
           };
-          const res = await fetch(APPS_SCRIPT_URL, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
+          const qs = new URLSearchParams({
+            action: "claim",
+            ...payload,
+            _: String(Date.now())
+          });
+          const res = await fetch(`${APPS_SCRIPT_URL}?${qs.toString()}`, {
+            method: "GET",
+            redirect: "follow"
           });
           const result = await res.json();
           if (!result || !result.ok) {
