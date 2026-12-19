@@ -1758,8 +1758,14 @@
       document.getElementById("lightboxModal").addEventListener("click", e => {
         if (e.target.id === "lightboxModal") closeLightbox();
       });
-
-      document.getElementById("openOrganizerBtn").addEventListener("click", openOrganizerModal);
+document.getElementById("openOrganizerBtn").addEventListener("click", () => {
+        const pwd = prompt("請輸入主辦人密碼：");
+        if (pwd === "a123154155") { // ← 把 a123154155 改成你要的密碼
+          openOrganizerModal();
+        } else if (pwd !== null) {
+          alert("密碼錯誤，無法進入管理後台！");
+        }
+      });
       document.getElementById("closeOrganizerBtn").addEventListener("click", closeOrganizerModal);
       document.getElementById("organizerModal").addEventListener("click", e => {
         if (e.target.id === "organizerModal") closeOrganizerModal();
@@ -1770,7 +1776,6 @@
           renderOrganizerModal();
         });
       });
-
       document.getElementById("confirmCancelBtn").addEventListener("click", closeConfirm);
       document.getElementById("confirmOkBtn").addEventListener("click", () => {
         const fn = pendingConfirmAction;
