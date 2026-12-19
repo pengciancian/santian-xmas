@@ -1184,12 +1184,57 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    function callAppsScriptJsonp(params) {
+      return new Promise((resolve, reject) => {
+        const cbName = "__xmas_cb_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
+        const script = document.createElement("script");
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("連線逾時"));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        }
+
+        window[cbName] = data => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error("無法載入回應"));
+        };
+
+        const qs = new URLSearchParams({ ...params, callback: cbName, _: String(Date.now()) });
+        script.src = `${APPS_SCRIPT_URL}?${qs.toString()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function callAppsScript(params) {
+      try {
+        const qs = new URLSearchParams({ ...params, _: String(Date.now()) });
+        const res = await fetch(`${APPS_SCRIPT_URL}?${qs.toString()}`, {
+          method: "GET",
+          redirect: "follow"
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+      } catch (fetchErr) {
+        // Fallback to JSONP when CORS/redirect blocks fetch
+      }
+      return await callAppsScriptJsonp(params);
+    }
+
     async function syncClaimsFromCloud() {
       if (!APPS_SCRIPT_URL) return;
       try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?action=list&_=${Date.now()}`);
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await callAppsScript({ action: "list" });
         if (!data || !data.ok || !Array.isArray(data.claimed)) return;
 
         // Build lookup set from cloud sheet (authoritative source of truth)
@@ -1279,8 +1324,7 @@
         claimedAt: new Date().toISOString()
       };
 
-      document.getElementById("syncStatusFooter").textContent = APPS_SCRIPT_URL ? "認領狀態與主辦方系統即時同步，完成登記後將自動鎖定名額。" : "提醒：目前尚未填入雲端同步網址，認領紀錄暫存於本機瀏覽器中。";
-    if (APPS_SCRIPT_URL) {
+      if (APPS_SCRIPT_URL) {
         try {
           const payload = {
             code: card.code,
@@ -1293,16 +1337,7 @@
             contactInfo,
             note
           };
-          const qs = new URLSearchParams({
-            action: "claim",
-            ...payload,
-            _: String(Date.now())
-          });
-          const res = await fetch(`${APPS_SCRIPT_URL}?${qs.toString()}`, {
-            method: "GET",
-            redirect: "follow"
-          });
-          const result = await res.json();
+          const result = await callAppsScript({ action: "claim", ...payload });
           if (!result || !result.ok) {
             if (result && result.reason === "already_claimed") {
               if (slot) slot.claimed = true;
@@ -1323,7 +1358,7 @@
           }
           if (result.claimedAt) donorData.claimedAt = result.claimedAt;
         } catch (err) {
-          errorEl.textContent = "目前無法連線至登記系統，請確認網路後再試一次。";
+          errorEl.textContent = `目前無法連線至登記系統（${err && err.message ? err.message : "請稍後再試"}）。`;
           errorEl.classList.remove("hidden");
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -1763,6 +1798,12 @@
     initSnow();
     bindEvents();
     renderGrid();
+    const footerEl = document.getElementById("syncStatusFooter");
+    if (footerEl) {
+      footerEl.textContent = APPS_SCRIPT_URL
+        ? "認領狀態與主辦方系統即時同步，完成登記後將自動鎖定名額。"
+        : "提醒：目前尚未填入雲端同步網址，認領紀錄暫存於本機瀏覽器中。";
+    }
     if (APPS_SCRIPT_URL) {
       syncClaimsFromCloud();
       setInterval(syncClaimsFromCloud, 20000);
